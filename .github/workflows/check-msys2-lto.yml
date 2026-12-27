@@ -1,0 +1,28 @@
+name: Compare MSYS2 GCC link settings
+on:
+  push:
+    branches: [verify-msys2-lto-code]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [unlimited, bounded, ordinary]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: msys2/setup-msys2@e9898307ac31d1a803454791be09ab9973336e1c
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc make git
+          update: true
+          cache: false
+      - name: Compare before and after
+        shell: msys2 {0}
+        run: bash .github/ci/check-msys2-lto.sh ${{ matrix.mode }}
