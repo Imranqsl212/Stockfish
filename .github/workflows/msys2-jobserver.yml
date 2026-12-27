@@ -18,6 +18,6 @@ jobs:
           install: mingw-w64-ucrt-x86_64-gcc make git
           update: true
           cache: false
-      - name: Compare ordinary and profile builds
+      - name: Isolate the link options
         shell: msys2 {0}
-        run: bash .github/ci/msys2-jobserver.sh
+        run: bash .github/ci/msys2-relink.sh
