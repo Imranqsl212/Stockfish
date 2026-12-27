@@ -446,6 +446,12 @@ bool Search::Worker::iterative_deepening() {
     if (skill.enabled())
         multiPV = std::max(multiPV, usize(4));
 
+    const bool compactMatePV = multiPV == 1 && !skill.enabled()
+                            && limits.time[rootPos.side_to_move()] > 0 && !limits.ponderMode
+                            && !limits.infinite && !limits.nodes && !limits.depth && !limits.mate
+                            && !limits.movetime && !limits.npmsec;
+    TimePoint lastReport = 0;
+
     multiPV = std::min(multiPV, rootMoves.size());
 
     int  searchAgainCounter = 0;
@@ -526,8 +532,19 @@ bool Search::Worker::iterative_deepening() {
             // Having sorted the PV lines searched so far, we update the GUI
             if (mainThread && !threads.stop && (pvIdx + 1 == multiPV || nodes > NODES_LIMIT_OUTPUT))
             {
-                main_manager()->output_pv(*this, threads, tt, rootDepth);
-                uciPvSent = (pvIdx + 1 == multiPV);
+                // During a timed game, avoid flooding the GUI with an unchanged mate line.
+                // Leave uciPvSent false so the final depth is always reported.
+                const auto& rm = rootMoves[0];
+                if (!(compactMatePV && nodes <= NODES_LIMIT_OUTPUT && rm.previousScoreExact
+                      && is_mate_or_mated(rm.score) && !rm.is_inexact()
+                      && rm.score == rm.previousScore && rm.pv == rm.previousPV
+                      && elapsed() - lastReport < 100))
+                {
+                    main_manager()->output_pv(*this, threads, tt, rootDepth);
+                    uciPvSent = (pvIdx + 1 == multiPV);
+                    if (compactMatePV)
+                        lastReport = elapsed();
+                }
             }
 
             if (mainThread && !pvIdx)
