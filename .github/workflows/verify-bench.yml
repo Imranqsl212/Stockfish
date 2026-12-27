@@ -1,0 +1,36 @@
+name: Windows bench path comparison
+on:
+  push:
+    branches: [verify-windows-bench]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@e9898307ac31d1a803454791be09ab9973336e1c
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make git
+          cache: false
+      - name: Build unmodified engine
+        shell: msys2 {0}
+        run: |
+          g++ --version
+          make -C src -j2 build COMP=mingw ARCH=x86-64
+      - name: Compare ASCII and Unicode paths via stdin and argv
+        shell: pwsh
+        run: python tests/windows_bench_paths.py src/stockfish.exe
+      - name: Test filesystem path conversion in isolation
+        shell: msys2 {0}
+        run: |
+          sed -i 's/std::ifstream file(fenFile);/std::ifstream file(path_from_utf8(fenFile));/' src/benchmark.cpp
+          git diff -- src/benchmark.cpp
+          make -C src -j2 build COMP=mingw ARCH=x86-64
+      - name: Check both input paths after conversion
+        shell: pwsh
+        run: python tests/windows_bench_paths.py src/stockfish.exe --strict
