@@ -450,7 +450,7 @@ bool Search::Worker::iterative_deepening() {
                             && limits.time[rootPos.side_to_move()] > 0 && !limits.ponderMode
                             && !limits.infinite && !limits.nodes && !limits.depth && !limits.mate
                             && !limits.movetime && !limits.npmsec;
-    TimePoint lastReport = 0;
+    TimePoint nextMateReport = 0;
 
     multiPV = std::min(multiPV, rootMoves.size());
 
@@ -538,12 +538,12 @@ bool Search::Worker::iterative_deepening() {
                 if (!(compactMatePV && nodes <= NODES_LIMIT_OUTPUT && rm.previousScoreExact
                       && is_mate_or_mated(rm.score) && !rm.is_inexact()
                       && rm.score == rm.previousScore && rm.pv == rm.previousPV
-                      && elapsed() - lastReport < 100))
+                      && elapsed() < nextMateReport))
                 {
                     main_manager()->output_pv(*this, threads, tt, rootDepth);
                     uciPvSent = (pvIdx + 1 == multiPV);
-                    if (compactMatePV)
-                        lastReport = elapsed();
+                    if (compactMatePV && is_mate_or_mated(rm.score))
+                        nextMateReport = elapsed() + 100;
                 }
             }
 
@@ -590,7 +590,10 @@ bool Search::Worker::iterative_deepening() {
                 rootMoves[0].unset_inexact();
 
                 if (mainThread)
-                    uciPvSent = false;
+                {
+                    uciPvSent      = false;
+                    nextMateReport = 0;
+                }
             }
             // For an aborted d1 search we label the loss score as inexact
             else if (abortedLossSearch)
