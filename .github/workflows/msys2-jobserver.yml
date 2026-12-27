@@ -1,0 +1,23 @@
+name: MSYS2 jobserver diagnostics
+on:
+  push:
+    branches: [branch-7223]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@e9898307ac31d1a803454791be09ab9973336e1c
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc make git
+          update: true
+          cache: false
+      - name: Compare ordinary and profile builds
+        shell: msys2 {0}
+        run: bash .github/ci/msys2-jobserver.sh
