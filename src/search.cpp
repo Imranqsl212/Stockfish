@@ -120,7 +120,11 @@ int correction_value(const Worker& w, const Position& pos, const Stack* const ss
             + 6237 * (*(ss - 6)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
           : 76511;
 
-    return 14120 * pcv + 9650 * micv + 12401 * (wnpcv + bnpcv) + cntcv;
+    const int correction = 14120 * pcv + 9650 * micv + 12401 * (wnpcv + bnpcv) + cntcv;
+    // Measure the effect of smaller corrections in lone minor endings.
+    if (pos.non_pawn_material() == BishopValue && pos.count<PAWN>() <= 1)
+        return correction / 2;
+    return correction;
 }
 
 // Add correctionHistory value to raw staticEval and guarantee evaluation
