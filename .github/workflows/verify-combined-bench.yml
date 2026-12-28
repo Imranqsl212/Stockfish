@@ -18,18 +18,19 @@ jobs:
           - os: windows-2022
             shell: msys2 {0}
             comp: mingw
-            suffix: ".exe"
           - os: ubuntu-24.04
             shell: bash
             comp: gcc
-            suffix: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-          fetch-depth: 8
+          fetch-depth: 16
       - name: Check out the two exact engine revisions
         shell: bash
         run: |
@@ -49,9 +50,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y expect python3-requests
       - if: runner.os == 'Windows'
+        shell: pwsh
         run: python -m pip install requests
       - name: Compile both engines and verify both signatures
-        shell: ${{ matrix.shell }}
         run: |
           set -eu
           g++ --version
@@ -61,13 +62,15 @@ jobs:
           (cd before/src && ../tests/signature.sh 2753196)
           (cd after/src && ../tests/signature.sh 2753196)
       - name: Reproduce the original errors via native argv and UTF-8 stdin
-        run: python3 bench_matrix.py before/src/stockfish${{ matrix.suffix }} --baseline
+        run: python3 bench_matrix.py before/src/stockfish --baseline
         if: runner.os == 'Linux'
       - name: Reproduce the original errors on native Windows
+        shell: pwsh
         run: python bench_matrix.py before/src/stockfish.exe --baseline
         if: runner.os == 'Windows'
       - name: Test the combined patch on native Windows
         if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
         run: python bench_matrix.py after/src/stockfish.exe
       - name: Test the combined patch on Linux
         if: runner.os == 'Linux' && !cancelled()
@@ -75,6 +78,7 @@ jobs:
       - name: Project tests on native Windows
         if: runner.os == 'Windows' && !cancelled()
         working-directory: after/src
+        shell: pwsh
         run: python ../tests/instrumented.py --none ./stockfish.exe
       - name: Project tests on Linux
         if: runner.os == 'Linux' && !cancelled()
@@ -82,7 +86,6 @@ jobs:
         run: python3 ../tests/instrumented.py --none ./stockfish
       - name: Standard perft, Chess960 and reproducible search
         if: ${{ !cancelled() }}
-        shell: ${{ matrix.shell }}
         working-directory: after/src
         run: |
           set -eu
