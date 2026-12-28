@@ -1,7 +1,6 @@
-name: Custom bench files on Windows and Linux
+name: Windows bench path comparison
 on:
-  push:
-    branches: [verify-bench-combined-7527]
+  workflow_dispatch:
 permissions:
   contents: read
 env:
@@ -11,6 +10,7 @@ env:
   AFTER: "0f938bbdbb66822b2b7023136657d04d2edd3ef6"
 jobs:
   compare:
+    if: github.repository == 'Imranqsl212/Stockfish' && github.ref == 'refs/heads/verify-bench-combined-7527'
     strategy:
       fail-fast: false
       matrix:
