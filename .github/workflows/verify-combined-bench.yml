@@ -1,0 +1,90 @@
+name: Custom bench files on Windows and Linux
+on:
+  push:
+    branches: [verify-bench-combined-7527]
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+  BEFORE: "288d1d9fddece1bad83f05e7415bd9010a7ba8bb"
+  AFTER: "0f938bbdbb66822b2b7023136657d04d2edd3ef6"
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            shell: msys2 {0}
+            comp: mingw
+            suffix: ".exe"
+          - os: ubuntu-24.04
+            shell: bash
+            comp: gcc
+            suffix: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 8
+      - name: Check out the two exact engine revisions
+        shell: bash
+        run: |
+          set -eu
+          git worktree add --detach before "$BEFORE"
+          git worktree add --detach after "$AFTER"
+          git diff --check "$BEFORE" "$AFTER"
+          git diff --stat "$BEFORE" "$AFTER"
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@e9898307ac31d1a803454791be09ab9973336e1c
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make git expect
+          cache: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y expect python3-requests
+      - if: runner.os == 'Windows'
+        run: python -m pip install requests
+      - name: Compile both engines and verify both signatures
+        shell: ${{ matrix.shell }}
+        run: |
+          set -eu
+          g++ --version
+          make -C before/src -j2 build COMP=${{ matrix.comp }} ARCH=x86-64-avx2
+          cp before/src/nn-*.nnue after/src/
+          make -C after/src -j2 build COMP=${{ matrix.comp }} ARCH=x86-64-avx2
+          (cd before/src && ../tests/signature.sh 2753196)
+          (cd after/src && ../tests/signature.sh 2753196)
+      - name: Reproduce the original errors via native argv and UTF-8 stdin
+        run: python3 bench_matrix.py before/src/stockfish${{ matrix.suffix }} --baseline
+        if: runner.os == 'Linux'
+      - name: Reproduce the original errors on native Windows
+        run: python bench_matrix.py before/src/stockfish.exe --baseline
+        if: runner.os == 'Windows'
+      - name: Test the combined patch on native Windows
+        if: runner.os == 'Windows' && !cancelled()
+        run: python bench_matrix.py after/src/stockfish.exe
+      - name: Test the combined patch on Linux
+        if: runner.os == 'Linux' && !cancelled()
+        run: python3 bench_matrix.py after/src/stockfish
+      - name: Project tests on native Windows
+        if: runner.os == 'Windows' && !cancelled()
+        working-directory: after/src
+        run: python ../tests/instrumented.py --none ./stockfish.exe
+      - name: Project tests on Linux
+        if: runner.os == 'Linux' && !cancelled()
+        working-directory: after/src
+        run: python3 ../tests/instrumented.py --none ./stockfish
+      - name: Standard perft, Chess960 and reproducible search
+        if: ${{ !cancelled() }}
+        shell: ${{ matrix.shell }}
+        working-directory: after/src
+        run: |
+          set -eu
+          ../tests/perft.sh
+          ../tests/reprosearch.sh
